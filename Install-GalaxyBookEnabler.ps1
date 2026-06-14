@@ -423,7 +423,7 @@ if ((-not $script:IsConfigurationOnly) -and (-not $isAdmin)) {
 }
 
 # VERSION CONSTANT
-$SCRIPT_VERSION = "3.1.5"
+$SCRIPT_VERSION = "3.1.6"
 $GITHUB_REPO = "Bananz0/GalaxyBookEnabler"
 $UPDATE_CHECK_URL = "https://api.github.com/repos/$GITHUB_REPO/releases/latest"
 $INTEL_WIFI_DRIVER_GUIDANCE = "For best Samsung app compatibility, keep Intel Wi-Fi drivers on v23 and avoid v24 until Samsung updates their SDK."
@@ -867,9 +867,8 @@ function Resolve-CountryCode {
         }
     }
 
-    if (-not $country) {
-        $country = Resolve-GeoIpCountry -TimeoutSec $GeoIpTimeoutSec
-    }
+    # Removed unconditional GeoIP fallback: third-party IP-lookup without user opt-in.
+    # If locale is unavailable, callers receive $null and can handle gracefully.
 
     return $country
 }
@@ -1915,39 +1914,13 @@ function Test-UpdateAvailable {
 }
 
 function Update-GalaxyBookEnabler {
-    param (
-        [string]$DownloadUrl
-    )
-    
-    if ($TestMode) {
-        Write-Host "  [TEST] Would download latest version from GitHub" -ForegroundColor Gray
-        return $false
-    }
-    
-    try {
-        Write-Host "Downloading latest version..." -ForegroundColor Yellow
-        $tempFile = Join-Path $env:TEMP "Install-GalaxyBookEnabler-Latest.ps1"
-        Invoke-WebRequest -Uri $DownloadUrl -OutFile $tempFile -ErrorAction Stop
-        
-        Write-Host "✓ Downloaded successfully" -ForegroundColor Green
-        Write-Host ""
-        Write-Host "Starting updated installer..." -ForegroundColor Cyan
-        Start-Sleep -Seconds 2
-
-        try {
-            $exitCode = Start-GalaxyBookEnablerScript -ScriptPath $tempFile
-        }
-        finally {
-            Remove-Item -LiteralPath $tempFile -Force -ErrorAction SilentlyContinue
-        }
-
-        exit $exitCode
-    }
-    catch {
-        Write-Host "✗ Failed to download update: $_" -ForegroundColor Red
-        Write-Host "Please download manually from: $GITHUB_REPO/releases" -ForegroundColor Yellow
-        return $false
-    }
+    # Auto-download removed: downloading and executing a script from the internet without
+    # hash verification is a supply-chain risk. Update manually from the releases page.
+    Write-Host ""
+    Write-Host "Auto-update disabled for security. Download the latest release manually:" -ForegroundColor Yellow
+    Write-Host "  https://github.com/$GITHUB_REPO/releases/latest" -ForegroundColor Cyan
+    Write-Host ""
+    return $false
 }
 
 function Test-InstallationHealth {
@@ -7838,7 +7811,6 @@ if ($alreadyInstalled) {
     $mainMenuItems = if ($updateCheck.Available) {
         @(
             [pscustomobject]@{ Label = "Update to installer version (v$SCRIPT_VERSION)"; Description = "Reapply the local installer and keep the current setup path."; Action = 'UpdateInstaller'; Color = 'White' },
-            [pscustomobject]@{ Label = "Download and install latest version (v$($updateCheck.LatestVersion))"; Description = "Fetch the newest release from GitHub and relaunch it."; Action = 'DownloadLatest'; Color = 'Green' },
             [pscustomobject]@{ Label = "Reinstall current version"; Description = "Remove and rebuild the current Galaxy Book Enabler installation."; Action = 'Reinstall'; Color = 'White' },
             [pscustomobject]@{ Label = "Manage Packages (Install/Uninstall)"; Description = "Add or remove Samsung apps without a full reinstall."; Action = 'ManagePackages'; Color = 'Magenta' },
             [pscustomobject]@{ Label = "Update/Reinstall Samsung Settings (SSSE)"; Description = "Run the SSSE flow and choose a Samsung Settings driver version."; Action = 'UpdateSsse'; Color = 'Cyan' },
@@ -7901,7 +7873,7 @@ if ($alreadyInstalled) {
             $selectedAction = if ($selectedMenuItem) { $selectedMenuItem.Action } else { 'Cancel' }
 
             if ($selectedAction -eq 'DownloadLatest') {
-                if (Update-GalaxyBookEnabler -DownloadUrl $updateCheck.DownloadUrl) {
+                if (Update-GalaxyBookEnabler) {
                     # Will exit if successful
                 }
                 else {
